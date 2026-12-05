@@ -74,7 +74,7 @@ void main() {
     await tester.tap(find.text('Log'));
     await tester.pumpAndSettle();
 
-    // Invalid inputs: empty activity, out-of-range minutes, bad date format
+    // Invalid inputs: empty activity, invalid minutes, bad date format
     await tester.enterText(find.widgetWithText(TextFormField, 'Minutes *'), '0');
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Date (yyyy-MM-dd) *'),
@@ -108,7 +108,9 @@ void main() {
 
     expect(find.text('Swimming'), findsOneWidget);
     expect(
-      find.text('This week: $expectedMinutes min · $expectedSessions $expectedLabel'),
+      find.text(
+        'This week: $expectedMinutes min · $expectedSessions $expectedLabel',
+      ),
       findsOneWidget,
     );
 
@@ -118,7 +120,9 @@ void main() {
 
     expect(find.text('Swimming'), findsOneWidget);
     expect(
-      find.text('This week: $expectedMinutes min · $expectedSessions $expectedLabel'),
+      find.text(
+        'This week: $expectedMinutes min · $expectedSessions $expectedLabel',
+      ),
       findsOneWidget,
     );
   });
@@ -128,7 +132,6 @@ void main() {
     await tester.pumpWidget(const FitLogApp());
     await tester.pumpAndSettle();
 
-    // Edit Futsal -> Futsal Match
     await tester.tap(find.text('Futsal'));
     await tester.pumpAndSettle();
     expect(find.text('with Mahallah Ali team'), findsOneWidget);
@@ -145,7 +148,6 @@ void main() {
 
     expect(find.text('Futsal Match'), findsOneWidget);
 
-    // Delete Futsal Match via confirm dialog
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
     expect(find.text('Delete workout?'), findsOneWidget);
@@ -155,12 +157,95 @@ void main() {
 
     expect(find.text('Futsal Match'), findsNothing);
 
-    // Simulate full restart: deletion persists
     await tester.pumpWidget(FitLogApp(key: UniqueKey()));
     await tester.pumpAndSettle();
 
     expect(find.text('Futsal Match'), findsNothing);
     expect(find.text('Futsal'), findsNothing);
+    expect(find.text('Evening jog'), findsOneWidget);
+  });
+
+  testWidgets('E1: Star toggle pins workout and ★ Fav chip filters favourites',
+      (tester) async {
+    await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
+
+    // Pin Evening jog (3rd item in newest-first order: Futsal, Gym upper, Evening jog)
+    final jogTile = find.ancestor(
+      of: find.text('Evening jog'),
+      matching: find.byType(ListTile),
+    );
+    await tester.tap(
+      find.descendant(of: jogTile, matching: find.byType(IconButton)),
+    );
+    await tester.pumpAndSettle();
+
+    // Enable ★ Fav filter
+    await tester.tap(find.widgetWithText(FilterChip, '★ Fav'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Futsal'), findsOneWidget);
+    expect(find.text('Evening jog'), findsOneWidget);
+    expect(find.text('Badminton'), findsNothing);
+
+    // Verify favourite toggle persists across restart
+    await tester.pumpWidget(FitLogApp(key: UniqueKey()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilterChip, '★ Fav'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Futsal'), findsOneWidget);
+    expect(find.text('Evening jog'), findsOneWidget);
+    expect(find.text('Badminton'), findsNothing);
+  });
+
+  testWidgets('E2: Sort menu reorders workouts by Activity (A–Z) and Longest',
+      (tester) async {
+    await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
+
+    // Sort by Activity (A–Z) -> Badminton appears before Futsal
+    await tester.tap(find.byTooltip('Sort workouts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activity (A–Z)'));
+    await tester.pumpAndSettle();
+
+    final tilesAZ = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect((tilesAZ.first.title as Text).data, 'Badminton');
+
+    // Sort by Longest duration -> Badminton (90 min) is first, Futsal (60 min) second
+    await tester.tap(find.byTooltip('Sort workouts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Longest duration'));
+    await tester.pumpAndSettle();
+
+    final tilesLongest =
+        tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect((tilesLongest.first.title as Text).data, 'Badminton');
+    expect((tilesLongest[1].title as Text).data, 'Futsal');
+  });
+
+  testWidgets('E4: Swipe to delete removes item and Undo SnackBar restores it',
+      (tester) async {
+    await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.text('Evening jog'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Evening jog'), findsNothing);
+    expect(find.text('UNDO'), findsOneWidget);
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Evening jog'), findsOneWidget);
+
+    // Confirm restored item persisted across restart
+    await tester.pumpWidget(FitLogApp(key: UniqueKey()));
+    await tester.pumpAndSettle();
+
     expect(find.text('Evening jog'), findsOneWidget);
   });
 
