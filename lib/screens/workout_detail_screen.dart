@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/workout.dart';
 import 'workout_form_screen.dart';
 
-/// Screen 2: Shows full details of a single workout plus Edit/Delete CRUD actions.
+/// Screen 2: Shows full details of a single workout plus Favourite, Edit, and Delete actions.
 class WorkoutDetailScreen extends StatefulWidget {
   final Workout workout;
   final Future<void> Function(Workout updated) onUpdated;
@@ -33,6 +33,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       default:
         return Colors.blueGrey;
     }
+  }
+
+  Future<void> _toggleFavourite() async {
+    final updated = _workout.copyWith(isFavourite: !_workout.isFavourite);
+    setState(() => _workout = updated);
+    await widget.onUpdated(updated);
   }
 
   Future<void> _handleEdit() async {
@@ -89,6 +95,16 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       appBar: AppBar(
         title: const Text('Workout Detail'),
         actions: [
+          IconButton(
+            icon: Icon(
+              _workout.isFavourite ? Icons.star : Icons.star_border,
+              color: _workout.isFavourite ? Colors.amber.shade700 : null,
+            ),
+            tooltip: _workout.isFavourite
+                ? 'Unpin favourite'
+                : 'Pin as favourite',
+            onPressed: _toggleFavourite,
+          ),
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             tooltip: 'Edit',
