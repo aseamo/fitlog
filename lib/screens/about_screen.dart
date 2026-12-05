@@ -61,8 +61,8 @@ class AboutScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   const Text(
                     'Logs every futsal game, gym set, and evening jog in minutes '
-                    'with a live rolling 7-day weekly total. Milestone 1 demonstrates '
-                    'all 4 screens, navigation, and dummy data.',
+                    'with a live rolling 7-day weekly total, full CRUD, live '
+                    'search/filter, and persistent local storage.',
                   ),
                 ],
               ),
