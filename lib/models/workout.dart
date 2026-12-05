@@ -18,7 +18,28 @@ class Workout {
     this.isFavourite = false,
   });
 
-  /// Converts this workout into a JSON map for shared_preferences (Milestone 2).
+  /// Returns a copy of this workout with updated fields.
+  Workout copyWith({
+    String? id,
+    String? activity,
+    int? minutes,
+    String? date,
+    String? intensity,
+    String? note,
+    bool? isFavourite,
+  }) {
+    return Workout(
+      id: id ?? this.id,
+      activity: activity ?? this.activity,
+      minutes: minutes ?? this.minutes,
+      date: date ?? this.date,
+      intensity: intensity ?? this.intensity,
+      note: note ?? this.note,
+      isFavourite: isFavourite ?? this.isFavourite,
+    );
+  }
+
+  /// Converts this workout into a JSON map for shared_preferences.
   Map<String, dynamic> toJson() => {
         'id': id,
         'activity': activity,
@@ -29,7 +50,7 @@ class Workout {
         'isFavourite': isFavourite,
       };
 
-  /// Reconstructs a Workout from a decoded JSON map (Milestone 2).
+  /// Reconstructs a Workout from a decoded JSON map.
   factory Workout.fromJson(Map<String, dynamic> json) => Workout(
         id: json['id'] as String,
         activity: json['activity'] as String,
@@ -41,7 +62,7 @@ class Workout {
       );
 }
 
-/// Official 5 Topic 21 sample workouts used as Milestone 1 dummy data.
+/// Official 5 Topic 21 sample workouts seeded on first launch.
 List<Workout> sampleWorkouts() => const [
       Workout(
         id: '1',

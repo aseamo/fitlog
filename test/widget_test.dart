@@ -1,12 +1,26 @@
 import 'package:fitlog_app/main.dart';
+import 'package:fitlog_app/models/workout.dart';
 import 'package:fitlog_app/widgets/weekly_stats_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+String _isoDate(DateTime dt) {
+  final y = dt.year.toString().padLeft(4, '0');
+  final m = dt.month.toString().padLeft(2, '0');
+  final d = dt.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
 
 void main() {
-  testWidgets('List screen displays 5 dummy workouts and WeeklyStatsRow',
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Seeds 5 dummy workouts on first launch and displays WeeklyStatsRow',
       (tester) async {
     await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
 
     expect(find.text('FitLog'), findsOneWidget);
     expect(find.byType(WeeklyStatsRow), findsOneWidget);
@@ -19,36 +33,141 @@ void main() {
     expect(find.text('Gym — legs'), findsOneWidget);
   });
 
-  testWidgets('Tapping Futsal opens Detail screen and Edit opens Form pre-filled',
+  testWidgets('Live search as you type and intensity chips filter workouts',
       (tester) async {
     await tester.pumpWidget(const FitLogApp());
-
-    await tester.tap(find.text('Futsal'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Workout Detail'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'lake');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Evening jog'), findsOneWidget);
+    expect(find.text('Futsal'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hard'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Futsal'), findsOneWidget);
+    expect(find.text('Gym — legs'), findsOneWidget);
+    expect(find.text('Evening jog'), findsNothing);
+  });
+
+  testWidgets('Form validation + Add workout updates twist and survives restart',
+      (tester) async {
+    final now = DateTime.now();
+    final todayIso = _isoDate(now);
+    final weekAgoIso = _isoDate(now.subtract(const Duration(days: 7)));
+    final seedThisWeek = sampleWorkouts()
+        .where((w) => w.date.compareTo(weekAgoIso) >= 0)
+        .toList();
+    final expectedMinutes =
+        seedThisWeek.fold<int>(0, (s, w) => s + w.minutes) + 50;
+    final expectedSessions = seedThisWeek.length + 1;
+    final expectedLabel = expectedSessions == 1 ? 'session' : 'sessions';
+
+    await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Log'));
+    await tester.pumpAndSettle();
+
+    // Invalid inputs: empty activity, out-of-range minutes, bad date format
+    await tester.enterText(find.widgetWithText(TextFormField, 'Minutes *'), '0');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Date (yyyy-MM-dd) *'),
+      '04-12-2026',
+    );
+    await tester.tap(find.text('Save Workout'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Please enter a workout activity'), findsOneWidget);
+    expect(find.text('Enter a whole number between 1 and 600'), findsOneWidget);
+    expect(
+      find.text('Use valid yyyy-MM-dd date (e.g. 2026-12-04)'),
+      findsOneWidget,
+    );
+
+    // Fix inputs and save
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Activity *'),
+      'Swimming',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Minutes *'),
+      '50',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Date (yyyy-MM-dd) *'),
+      todayIso,
+    );
+    await tester.tap(find.text('Save Workout'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Swimming'), findsOneWidget);
+    expect(
+      find.text('This week: $expectedMinutes min · $expectedSessions $expectedLabel'),
+      findsOneWidget,
+    );
+
+    // Simulate full restart with fresh widget tree
+    await tester.pumpWidget(FitLogApp(key: UniqueKey()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Swimming'), findsOneWidget);
+    expect(
+      find.text('This week: $expectedMinutes min · $expectedSessions $expectedLabel'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Edit and Delete with confirm dialog persist across restart',
+      (tester) async {
+    await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
+
+    // Edit Futsal -> Futsal Match
+    await tester.tap(find.text('Futsal'));
+    await tester.pumpAndSettle();
     expect(find.text('with Mahallah Ali team'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Edit Workout'), findsOneWidget);
-    expect(find.widgetWithText(TextFormField, 'Futsal'), findsOneWidget);
-  });
-
-  testWidgets('Tapping + Log FAB opens Log Workout form', (tester) async {
-    await tester.pumpWidget(const FitLogApp());
-
-    await tester.tap(find.text('Log'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Activity *'),
+      'Futsal Match',
+    );
+    await tester.tap(find.text('Save Workout'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Log Workout'), findsOneWidget);
-    expect(find.text('Save Workout'), findsOneWidget);
+    expect(find.text('Futsal Match'), findsOneWidget);
+
+    // Delete Futsal Match via confirm dialog
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete workout?'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Futsal Match'), findsNothing);
+
+    // Simulate full restart: deletion persists
+    await tester.pumpWidget(FitLogApp(key: UniqueKey()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Futsal Match'), findsNothing);
+    expect(find.text('Futsal'), findsNothing);
+    expect(find.text('Evening jog'), findsOneWidget);
   });
 
-  testWidgets('Tapping About icon opens About screen with WeeklyStatsRow & 4 credits',
+  testWidgets('About screen reuses WeeklyStatsRow and shows all 4 team members',
       (tester) async {
     await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('About FitLog'));
     await tester.pumpAndSettle();
@@ -56,7 +175,6 @@ void main() {
     expect(find.text('About FitLog'), findsOneWidget);
     expect(find.byType(WeeklyStatsRow), findsOneWidget);
 
-    // Scroll down to ensure all 4 team credits are built inside ListView.
     await tester.scrollUntilVisible(find.textContaining('2312867'), 200);
     expect(find.textContaining('2311655'), findsOneWidget);
     expect(find.textContaining('2317891'), findsOneWidget);

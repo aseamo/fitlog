@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/workout.dart';
 
-/// Screen 3: Add / Edit workout form (Milestone 1 UI + navigation shell).
+/// Screen 3: Add / Edit workout form with validation rules (Core Spec #6).
 class WorkoutFormScreen extends StatefulWidget {
   final Workout? existingWorkout;
 
@@ -21,12 +21,12 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
   late String _intensity;
 
   static const List<String> _intensities = ['Light', 'Moderate', 'Hard'];
+  static final RegExp _isoDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
-  String _todayIso() {
-    final now = DateTime.now();
-    final y = now.year.toString().padLeft(4, '0');
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
+  String _formatIsoDate(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
   }
 
@@ -39,7 +39,7 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
       text: existing != null ? existing.minutes.toString() : '',
     );
     _dateController = TextEditingController(
-      text: existing?.date ?? _todayIso(),
+      text: existing?.date ?? _formatIsoDate(DateTime.now()),
     );
     _noteController = TextEditingController(text: existing?.note ?? '');
     _intensity = existing?.intensity ?? 'Moderate';
@@ -54,17 +54,82 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
     super.dispose();
   }
 
-  void _handleSave() {
-    // TODO (Milestone 2): Validate form rules (minutes 1..600, non-empty activity & date)
-    // and return the saved Workout to update state + shared_preferences.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Milestone 1 preview — validation & saving coming in Milestone 2',
-        ),
-      ),
+  String? _validateActivity(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Please enter a workout activity';
+    }
+    return null;
+  }
+
+  String? _validateMinutes(String? value) {
+    final trimmed = value?.trim() ?? '';
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null || parsed < 1 || parsed > 600) {
+      return 'Enter a whole number between 1 and 600';
+    }
+    return null;
+  }
+
+  String? _validateDate(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (!_isoDatePattern.hasMatch(trimmed)) {
+      return 'Use valid yyyy-MM-dd date (e.g. 2026-12-04)';
+    }
+    final parts = trimmed.split('-');
+    final y = int.parse(parts[0]);
+    final m = int.parse(parts[1]);
+    final d = int.parse(parts[2]);
+    final dt = DateTime(y, m, d);
+    if (dt.year != y || dt.month != m || dt.day != d) {
+      return 'Use valid yyyy-MM-dd date (e.g. 2026-12-04)';
+    }
+    return null;
+  }
+
+  Future<void> _pickDate() async {
+    final initial = DateTime.tryParse(_dateController.text.trim()) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
     );
-    Navigator.pop(context);
+    if (picked != null && mounted) {
+      setState(() {
+        _dateController.text = _formatIsoDate(picked);
+      });
+    }
+  }
+
+  void _handleSave() {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    final existing = widget.existingWorkout;
+    final activity = _activityController.text.trim();
+    final minutes = int.parse(_minutesController.text.trim());
+    final date = _dateController.text.trim();
+    final note = _noteController.text.trim();
+
+    final savedWorkout = existing != null
+        ? existing.copyWith(
+            activity: activity,
+            minutes: minutes,
+            date: date,
+            intensity: _intensity,
+            note: note,
+          )
+        : Workout(
+            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            activity: activity,
+            minutes: minutes,
+            date: date,
+            intensity: _intensity,
+            note: note,
+          );
+
+    Navigator.pop(context, savedWorkout);
   }
 
   @override
@@ -84,30 +149,41 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
             children: [
               TextFormField(
                 controller: _activityController,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Activity *',
                   hintText: 'e.g. Futsal, Evening jog',
                   border: OutlineInputBorder(),
                 ),
+                validator: _validateActivity,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _minutesController,
                 keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Minutes *',
                   hintText: '1 to 600',
                   border: OutlineInputBorder(),
                 ),
+                validator: _validateMinutes,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _dateController,
-                decoration: const InputDecoration(
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
                   labelText: 'Date (yyyy-MM-dd) *',
                   hintText: '2026-12-04',
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.calendar_today),
+                    tooltip: 'Pick date',
+                    onPressed: _pickDate,
+                  ),
                 ),
+                validator: _validateDate,
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(

@@ -2,11 +2,25 @@ import 'package:flutter/material.dart';
 import '../models/workout.dart';
 import 'workout_form_screen.dart';
 
-/// Screen 2: Shows full details of a single workout plus Edit/Delete actions.
-class WorkoutDetailScreen extends StatelessWidget {
+/// Screen 2: Shows full details of a single workout plus Edit/Delete CRUD actions.
+class WorkoutDetailScreen extends StatefulWidget {
   final Workout workout;
+  final Future<void> Function(Workout updated) onUpdated;
+  final Future<void> Function(Workout deleted) onDeleted;
 
-  const WorkoutDetailScreen({super.key, required this.workout});
+  const WorkoutDetailScreen({
+    super.key,
+    required this.workout,
+    required this.onUpdated,
+    required this.onDeleted,
+  });
+
+  @override
+  State<WorkoutDetailScreen> createState() => _WorkoutDetailScreenState();
+}
+
+class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
+  late Workout _workout = widget.workout;
 
   Color _intensityColor(String intensity) {
     switch (intensity) {
@@ -21,12 +35,30 @@ class WorkoutDetailScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _confirmDelete(BuildContext context) async {
+  Future<void> _handleEdit() async {
+    final updated = await Navigator.push<Workout>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WorkoutFormScreen(existingWorkout: _workout),
+      ),
+    );
+
+    if (updated != null) {
+      await widget.onUpdated(updated);
+      if (!mounted) return;
+      setState(() => _workout = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Workout updated')),
+      );
+    }
+  }
+
+  Future<void> _confirmDelete() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete workout?'),
-        content: Text("Remove '${workout.activity}' from your fitness log?"),
+        content: Text("Remove '${_workout.activity}' from your fitness log?"),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -40,20 +72,18 @@ class WorkoutDetailScreen extends StatelessWidget {
       ),
     );
 
-    if (confirmed == true && context.mounted) {
-      // TODO (Milestone 2): Remove item from state and save via WorkoutStorage.
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Milestone 2: delete + persistence will remove this workout'),
-        ),
-      );
+    if (confirmed == true) {
+      await widget.onDeleted(_workout);
+      if (mounted) {
+        Navigator.pop(context);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final badgeColor = _intensityColor(workout.intensity);
+    final badgeColor = _intensityColor(_workout.intensity);
 
     return Scaffold(
       appBar: AppBar(
@@ -62,19 +92,12 @@ class WorkoutDetailScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             tooltip: 'Edit',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => WorkoutFormScreen(existingWorkout: workout),
-                ),
-              );
-            },
+            onPressed: _handleEdit,
           ),
           IconButton(
             icon: const Icon(Icons.delete_outline),
             tooltip: 'Delete',
-            onPressed: () => _confirmDelete(context),
+            onPressed: _confirmDelete,
           ),
         ],
       ),
@@ -94,7 +117,7 @@ class WorkoutDetailScreen extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            workout.activity,
+                            _workout.activity,
                             style: Theme.of(context)
                                 .textTheme
                                 .headlineSmall
@@ -111,7 +134,7 @@ class WorkoutDetailScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: Text(
-                            '${workout.minutes} min',
+                            '${_workout.minutes} min',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: colorScheme.onPrimaryContainer,
@@ -127,12 +150,12 @@ class WorkoutDetailScreen extends StatelessWidget {
                       children: [
                         Chip(
                           avatar: const Icon(Icons.calendar_today, size: 16),
-                          label: Text(workout.date),
+                          label: Text(_workout.date),
                         ),
                         Chip(
                           avatar: Icon(Icons.speed, size: 16, color: badgeColor),
                           label: Text(
-                            workout.intensity,
+                            _workout.intensity,
                             style: TextStyle(
                               color: badgeColor,
                               fontWeight: FontWeight.w600,
@@ -141,14 +164,14 @@ class WorkoutDetailScreen extends StatelessWidget {
                         ),
                         Chip(
                           avatar: Icon(
-                            workout.isFavourite ? Icons.star : Icons.star_border,
+                            _workout.isFavourite ? Icons.star : Icons.star_border,
                             size: 16,
-                            color: workout.isFavourite
+                            color: _workout.isFavourite
                                 ? Colors.amber.shade700
                                 : null,
                           ),
                           label: Text(
-                            workout.isFavourite ? 'Favourite' : 'Not pinned',
+                            _workout.isFavourite ? 'Favourite' : 'Not pinned',
                           ),
                         ),
                       ],
@@ -172,9 +195,9 @@ class WorkoutDetailScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      workout.note.trim().isEmpty
+                      _workout.note.trim().isEmpty
                           ? 'No notes added.'
-                          : workout.note,
+                          : _workout.note,
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                   ],
