@@ -75,7 +75,7 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
   }
 
   Future<void> _toggleFavourite(Workout target) async {
-    await _updateWorkout(target.toggleFavourite());
+    await _updateWorkout(target.copyWith(isFavourite: !target.isFavourite));
   }
 
   Future<void> _deleteWorkout(Workout target) async {
@@ -138,6 +138,17 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
     }
   }
 
+  /// Compares IDs numerically so a timestamp ID like "1765000000000" is
+  /// treated as newer than the seed IDs "1".."5". A plain String.compareTo
+  /// would rank "5" above "1765..." because it compares character by character.
+  int _compareIdsNewestFirst(Workout a, Workout b) {
+    final idA = int.tryParse(a.id);
+    final idB = int.tryParse(b.id);
+    if (idA != null && idB != null) return idB.compareTo(idA);
+    return b.id.compareTo(a.id);
+  }
+
+  /// Applies Fav filter, intensity chip and search text, then the E2 sort.
   List<Workout> _filteredAndSortedWorkouts() {
     final query = _searchQuery.trim().toLowerCase();
     final filtered = _workouts.where((w) {
@@ -157,10 +168,14 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
     filtered.sort((a, b) {
       switch (_sortOrder) {
         case WorkoutSort.newest:
+          // ISO dates sort correctly as strings; ties fall back to the
+          // most recently created entry.
           final byDate = b.date.compareTo(a.date);
-          return byDate != 0 ? byDate : b.id.compareTo(a.id);
+          return byDate != 0 ? byDate : _compareIdsNewestFirst(a, b);
         case WorkoutSort.activityAZ:
-          return a.activity.toLowerCase().compareTo(b.activity.toLowerCase());
+          final byName =
+              a.activity.toLowerCase().compareTo(b.activity.toLowerCase());
+          return byName != 0 ? byName : b.date.compareTo(a.date);
         case WorkoutSort.longest:
           final byMin = b.minutes.compareTo(a.minutes);
           return byMin != 0 ? byMin : b.date.compareTo(a.date);
@@ -170,13 +185,15 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
     return filtered;
   }
 
-  Widget _buildSortMenu() {
-    const labels = <WorkoutSort, String>{
-      WorkoutSort.newest: 'Newest first',
-      WorkoutSort.activityAZ: 'Activity (A\u2013Z)',
-      WorkoutSort.longest: 'Longest duration',
-    };
+  /// Human-readable labels for each sort option (Extension E2).
+  static const Map<WorkoutSort, String> _sortLabels = {
+    WorkoutSort.newest: 'Newest first',
+    WorkoutSort.activityAZ: 'Activity (A\u2013Z)',
+    WorkoutSort.longest: 'Longest duration',
+  };
 
+  /// AppBar sort menu (Extension E2). A tick marks the active option.
+  Widget _buildSortMenu() {
     return PopupMenuButton<WorkoutSort>(
       icon: const Icon(Icons.sort),
       tooltip: 'Sort workouts',
@@ -194,7 +211,7 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
                 width: 22,
                 child: isSelected ? const Icon(Icons.check, size: 18) : null,
               ),
-              Text(labels[option]!),
+              Text(_sortLabels[option]!),
             ],
           ),
         );
@@ -229,6 +246,211 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
     );
   }
 
+  /// Live search box: every keystroke rebuilds the filtered list.
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      decoration: InputDecoration(
+        hintText: 'Search activity, note or date...',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _searchQuery.isEmpty
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.clear),
+                tooltip: 'Clear search',
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+              ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        isDense: true,
+      ),
+      onChanged: (value) {
+        setState(() => _searchQuery = value);
+      },
+    );
+  }
+
+  /// True when any search text, intensity chip or Fav filter is active.
+  bool get _hasActiveFilters =>
+      _searchQuery.trim().isNotEmpty ||
+      _selectedIntensity != 'All' ||
+      _favouritesOnly;
+
+  /// "Showing X of Y workouts" line, only shown while filtering.
+  Widget _buildResultCount(int visibleCount) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Text(
+            'Showing $visibleCount of ${_workouts.length} workouts',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const Spacer(),
+          TextButton(
+            onPressed: _resetFilters,
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Intensity choice chips (All/Light/Moderate/Hard) plus the E1 Fav chip.
+  Widget _buildFilterChips() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          ..._intensities.map((level) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(level),
+                selected: _selectedIntensity == level,
+                onSelected: (_) {
+                  setState(() => _selectedIntensity = level);
+                },
+              ),
+            );
+          }),
+          FilterChip(
+            label: const Text('\u2605 Fav'),
+            selected: _favouritesOnly,
+            onSelected: (selected) {
+              setState(() => _favouritesOnly = selected);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Red background revealed while swiping a tile left (Extension E4).
+  Widget _buildSwipeBackground() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.red.shade700,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      alignment: Alignment.centerRight,
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.delete_outline, color: Colors.white),
+          SizedBox(width: 6),
+          Text(
+            'Delete',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Small coloured pill showing the workout's intensity.
+  Widget _buildIntensityBadge(String intensity) {
+    final badgeColor = _intensityColor(intensity);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        intensity,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: badgeColor,
+        ),
+      ),
+    );
+  }
+
+  /// Minutes ribbon on the right side of each tile.
+  Widget _buildMinutesRibbon(int minutes) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        '$minutes min',
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: colors.onSecondaryContainer,
+        ),
+      ),
+    );
+  }
+
+  /// Opens the Detail screen for [workout] (tap on a tile).
+  void _openDetail(Workout workout) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WorkoutDetailScreen(
+          workout: workout,
+          onUpdated: _updateWorkout,
+          onDeleted: _deleteWorkout,
+        ),
+      ),
+    );
+  }
+
+  /// One swipeable workout tile: star toggle, title, date + intensity badge,
+  /// and the minutes ribbon.
+  Widget _buildWorkoutTile(Workout workout) {
+    return Dismissible(
+      key: ValueKey(workout.id),
+      direction: DismissDirection.endToStart,
+      background: _buildSwipeBackground(),
+      onDismissed: (_) => _swipeDeleteWithUndo(workout),
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        child: ListTile(
+          leading: IconButton(
+            icon: Icon(
+              workout.isFavourite ? Icons.star : Icons.star_border,
+              color: workout.isFavourite ? Colors.amber.shade700 : null,
+            ),
+            tooltip:
+                workout.isFavourite ? 'Unpin favourite' : 'Pin as favourite',
+            onPressed: () => _toggleFavourite(workout),
+          ),
+          title: Text(
+            workout.activity,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                Text(workout.date),
+                const SizedBox(width: 8),
+                _buildIntensityBadge(workout.intensity),
+              ],
+            ),
+          ),
+          trailing: _buildMinutesRibbon(workout.minutes),
+          onTap: () => _openDetail(workout),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final visibleWorkouts = _filteredAndSortedWorkouts();
@@ -259,198 +481,21 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search workouts...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchQuery.isEmpty
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.clear),
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      isDense: true,
-                    ),
-                    onChanged: (value) {
-                      setState(() => _searchQuery = value);
-                    },
-                  ),
+                  _buildSearchField(),
                   const SizedBox(height: 10),
                   WeeklyStatsRow(workouts: _workouts),
                   const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ..._intensities.map((level) {
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(level),
-                              selected: _selectedIntensity == level,
-                              onSelected: (_) {
-                                setState(() => _selectedIntensity = level);
-                              },
-                            ),
-                          );
-                        }),
-                        FilterChip(
-                          avatar: Icon(
-                            Icons.star,
-                            size: 18,
-                            color: Colors.amber.shade700,
-                          ),
-                          label: const Text('Fav'),
-                          selected: _favouritesOnly,
-                          onSelected: (selected) {
-                            setState(() => _favouritesOnly = selected);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
+                  _buildFilterChips(),
                   const SizedBox(height: 8),
+                  if (_hasActiveFilters && visibleWorkouts.isNotEmpty)
+                    _buildResultCount(visibleWorkouts.length),
                   Expanded(
                     child: visibleWorkouts.isEmpty
                         ? _buildEmptyMessage()
                         : ListView.builder(
                             itemCount: visibleWorkouts.length,
-                            itemBuilder: (context, index) {
-                              final workout = visibleWorkouts[index];
-                              final badgeColor =
-                                  _intensityColor(workout.intensity);
-                              return Dismissible(
-                                key: ValueKey(workout.id),
-                                direction: DismissDirection.endToStart,
-                                background: Container(
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.red.shade700,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  alignment: Alignment.centerRight,
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.delete_outline,
-                                        color: Colors.white,
-                                      ),
-                                      SizedBox(width: 6),
-                                      Text(
-                                        'Delete',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                onDismissed: (_) =>
-                                    _swipeDeleteWithUndo(workout),
-                                child: Card(
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  child: ListTile(
-                                    leading: IconButton(
-                                      icon: Icon(
-                                        workout.isFavourite
-                                            ? Icons.star
-                                            : Icons.star_border,
-                                        color: workout.isFavourite
-                                            ? Colors.amber.shade700
-                                            : null,
-                                      ),
-                                      tooltip: workout.isFavourite
-                                          ? 'Unpin favourite'
-                                          : 'Pin as favourite',
-                                      onPressed: () =>
-                                          _toggleFavourite(workout),
-                                    ),
-                                    title: Text(
-                                      workout.activity,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    subtitle: Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: Row(
-                                        children: [
-                                          Text(workout.date),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: badgeColor.withValues(
-                                                alpha: 0.12,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              workout.intensity,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: badgeColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    trailing: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .secondaryContainer,
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: Text(
-                                        '${workout.minutes} min',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSecondaryContainer,
-                                        ),
-                                      ),
-                                    ),
-                                    onTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => WorkoutDetailScreen(
-                                            workout: workout,
-                                            onUpdated: _updateWorkout,
-                                            onDeleted: _deleteWorkout,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              );
-                            },
+                            itemBuilder: (context, index) =>
+                                _buildWorkoutTile(visibleWorkouts[index]),
                           ),
                   ),
                 ],
