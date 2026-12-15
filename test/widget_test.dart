@@ -33,6 +33,32 @@ void main() {
     expect(find.text('Gym — legs'), findsOneWidget);
   });
 
+  testWidgets('Corrupted stored JSON falls back to seed instead of hanging',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'workouts': 'not valid json'});
+
+    await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Futsal'), findsOneWidget);
+    expect(find.text('Gym — legs'), findsOneWidget);
+  });
+
+  testWidgets('Stored data with wrong field types falls back to seed',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'workouts': '[{"id": 1, "activity": "Old", "minutes": "sixty"}]',
+    });
+
+    await tester.pumpWidget(const FitLogApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Old'), findsNothing);
+    expect(find.text('Futsal'), findsOneWidget);
+  });
+
   testWidgets('Live search as you type and intensity chips filter workouts',
       (tester) async {
     await tester.pumpWidget(const FitLogApp());
@@ -181,7 +207,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Enable ★ Fav filter
-    await tester.tap(find.widgetWithText(FilterChip, '★ Fav'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Fav'));
     await tester.pumpAndSettle();
 
     expect(find.text('Futsal'), findsOneWidget);
@@ -192,7 +218,7 @@ void main() {
     await tester.pumpWidget(FitLogApp(key: UniqueKey()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilterChip, '★ Fav'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Fav'));
     await tester.pumpAndSettle();
 
     expect(find.text('Futsal'), findsOneWidget);

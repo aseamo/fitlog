@@ -39,6 +39,9 @@ class Workout {
     );
   }
 
+  /// Extension E1: returns a copy with the favourite (pinned) flag flipped.
+  Workout toggleFavourite() => copyWith(isFavourite: !isFavourite);
+
   /// Converts this workout into a JSON map for shared_preferences.
   Map<String, dynamic> toJson() => {
         'id': id,
