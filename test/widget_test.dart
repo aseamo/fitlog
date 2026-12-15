@@ -207,7 +207,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Enable ★ Fav filter
-    await tester.tap(find.widgetWithText(FilterChip, '★ Fav'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Fav'));
     await tester.pumpAndSettle();
 
     expect(find.text('Futsal'), findsOneWidget);
@@ -218,7 +218,7 @@ void main() {
     await tester.pumpWidget(FitLogApp(key: UniqueKey()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilterChip, '★ Fav'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Fav'));
     await tester.pumpAndSettle();
 
     expect(find.text('Futsal'), findsOneWidget);
