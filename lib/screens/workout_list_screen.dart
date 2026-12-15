@@ -75,7 +75,7 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
   }
 
   Future<void> _toggleFavourite(Workout target) async {
-    await _updateWorkout(target.copyWith(isFavourite: !target.isFavourite));
+    await _updateWorkout(target.toggleFavourite());
   }
 
   Future<void> _deleteWorkout(Workout target) async {

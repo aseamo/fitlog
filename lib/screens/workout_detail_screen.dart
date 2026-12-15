@@ -36,7 +36,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   }
 
   Future<void> _toggleFavourite() async {
-    final updated = _workout.copyWith(isFavourite: !_workout.isFavourite);
+    final updated = _workout.toggleFavourite();
     setState(() => _workout = updated);
     await widget.onUpdated(updated);
   }
