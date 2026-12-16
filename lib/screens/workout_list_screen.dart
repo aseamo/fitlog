@@ -75,7 +75,7 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
   }
 
   Future<void> _toggleFavourite(Workout target) async {
-    await _updateWorkout(target.copyWith(isFavourite: !target.isFavourite));
+    await _updateWorkout(target.toggleFavourite());
   }
 
   Future<void> _deleteWorkout(Workout target) async {
@@ -319,7 +319,12 @@ class _WorkoutListScreenState extends State<WorkoutListScreen> {
             );
           }),
           FilterChip(
-            label: const Text('\u2605 Fav'),
+            avatar: Icon(
+              Icons.star,
+              size: 18,
+              color: Colors.amber.shade700,
+            ),
+            label: const Text('Fav'),
             selected: _favouritesOnly,
             onSelected: (selected) {
               setState(() => _favouritesOnly = selected);
