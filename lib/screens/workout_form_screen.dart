@@ -64,8 +64,8 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
   String? _validateMinutes(String? value) {
     final trimmed = value?.trim() ?? '';
     final parsed = int.tryParse(trimmed);
-    if (parsed == null || parsed < 1 || parsed > 600) {
-      return 'Enter a whole number between 1 and 600';
+    if (parsed == null || parsed < 1 || parsed > 300) {
+      return 'Enter a whole number between 1 and 300';
     }
     return null;
   }
@@ -164,7 +164,7 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Minutes *',
-                  hintText: '1 to 600',
+                  hintText: '1 to 300',
                   border: OutlineInputBorder(),
                 ),
                 validator: _validateMinutes,

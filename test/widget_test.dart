@@ -110,7 +110,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Please enter a workout activity'), findsOneWidget);
-    expect(find.text('Enter a whole number between 1 and 600'), findsOneWidget);
+    expect(find.text('Enter a whole number between 1 and 300'), findsOneWidget);
     expect(
       find.text('Use valid yyyy-MM-dd date (e.g. 2026-12-04)'),
       findsOneWidget,
@@ -291,5 +291,90 @@ void main() {
     expect(find.textContaining('2317891'), findsOneWidget);
     expect(find.textContaining('2313415'), findsOneWidget);
     expect(find.textContaining('2312867'), findsOneWidget);
+    expect(find.text('All-Time Summary'), findsOneWidget);
+  });
+
+  testWidgets('WeeklyStatsRow excludes workouts older than 7 days and computes average',
+      (tester) async {
+    final workouts = [
+      const Workout(
+        id: 'a',
+        activity: 'Futsal',
+        minutes: 60,
+        date: '2026-12-10',
+        intensity: 'Hard',
+        note: '',
+      ),
+      const Workout(
+        id: 'b',
+        activity: 'Jog',
+        minutes: 30,
+        date: '2026-12-03', // exactly 7 days ago -> included
+        intensity: 'Light',
+        note: '',
+      ),
+      const Workout(
+        id: 'c',
+        activity: 'Old Swim',
+        minutes: 90,
+        date: '2026-12-02', // 8 days ago -> excluded
+        intensity: 'Moderate',
+        note: '',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WeeklyStatsRow(
+            workouts: workouts,
+            referenceDate: DateTime(2026, 12, 10),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('This week: 90 min · 2 sessions'), findsOneWidget);
+    expect(find.text('Avg 45 min/session · Goal 150 min'), findsOneWidget);
+  });
+
+  testWidgets('WeeklyStatsRow handles empty and single-session labels',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WeeklyStatsRow(
+            workouts: const [],
+            referenceDate: DateTime(2026, 12, 10),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('This week: 0 min · 0 sessions'), findsOneWidget);
+    expect(find.text('No workouts logged in the last 7 days'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WeeklyStatsRow(
+            workouts: const [
+              Workout(
+                id: 'solo',
+                activity: 'Jog',
+                minutes: 40,
+                date: '2026-12-10',
+                intensity: 'Light',
+                note: '',
+              ),
+            ],
+            referenceDate: DateTime(2026, 12, 10),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('This week: 40 min · 1 session'), findsOneWidget);
+    expect(find.text('Avg 40 min/session · Goal 150 min'), findsOneWidget);
   });
 }
