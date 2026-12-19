@@ -31,7 +31,7 @@ flutter test
 - [x] **Full CRUD:** Create (Add form), Read (List + Detail), Update (Edit form), and Delete (with confirmation `AlertDialog`).
 - [x] **Survives full restart:** Persisted locally in `WorkoutStorage` using `shared_preferences`.
 - [x] **Search & filter as you type:** Live `TextField` search across activity, note, intensity, and date, paired with `ChoiceChip` intensity filters (`All`, `Light`, `Moderate`, `Hard`).
-- [x] **Form validation:** Activity must be non-empty; minutes must be a whole number from `1` to `600`; date must be a valid ISO `"yyyy-MM-dd"` calendar date.
+- [x] **Form validation:** Activity must be non-empty; minutes must be a whole number from `1` to `300`; date must be a valid ISO `"yyyy-MM-dd"` calendar date.
 - [x] **One custom widget reused in 2 places:** `WeeklyStatsRow` reused on both `WorkoutListScreen` and `AboutScreen`.
 
 ### Topic 21 Weekly Twist
